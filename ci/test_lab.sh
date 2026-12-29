@@ -14,7 +14,14 @@ CLUSTER=sre-lab-ci
 NAMESPACE=petclinic
 OPS_NAMESPACE=ops
 
-fail() { echo "FAIL: $1" >&2; exit 1; }
+fail() {
+  echo "FAIL: $1" >&2
+  echo "--- diagnostics (pods across all namespaces) ---" >&2
+  kubectl get pods -A -o wide || true
+  echo "--- diagnostics (events, all namespaces, newest last) ---" >&2
+  kubectl get events -A --sort-by=.lastTimestamp || true
+  exit 1
+}
 pass() { echo "PASS: $1"; }
 
 cleanup() {
