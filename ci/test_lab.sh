@@ -20,6 +20,15 @@ fail() {
   kubectl get pods -A -o wide || true
   echo "--- diagnostics (events, all namespaces, newest last) ---" >&2
   kubectl get events -A --sort-by=.lastTimestamp || true
+  echo "--- diagnostics (crashing pod logs, kube-system + local-path-storage) ---" >&2
+  for ns in kube-system local-path-storage; do
+    for pod in $(kubectl get pods -n "$ns" -o jsonpath='{.items[*].metadata.name}' 2>/dev/null); do
+      echo "--- logs: $ns/$pod (current) ---" >&2
+      kubectl logs -n "$ns" "$pod" --tail=30 2>&1 || true
+      echo "--- logs: $ns/$pod (previous, if crashed) ---" >&2
+      kubectl logs -n "$ns" "$pod" --tail=30 --previous 2>&1 || true
+    done
+  done
   exit 1
 }
 pass() { echo "PASS: $1"; }
