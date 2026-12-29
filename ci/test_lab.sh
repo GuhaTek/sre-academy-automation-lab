@@ -97,18 +97,24 @@ echo "--- 3. automation scripts (L6) ---"
 cd scripts
 pip install --break-system-packages -q -r requirements.txt
 
-python scale.py "$NAMESPACE" petclinic 3 --dry-run | grep -q "Would scale" \
+SCALE_OUT=$(python scale.py "$NAMESPACE" petclinic 3 --dry-run)
+echo "$SCALE_OUT"
+grep -q "Would scale" <<< "$SCALE_OUT" \
   || fail "scale.py --dry-run did not print expected output"
 python scale.py "$NAMESPACE" petclinic 3 --apply
 REPLICAS=$(kubectl get deployment petclinic -n "$NAMESPACE" -o jsonpath='{.spec.replicas}')
 [ "$REPLICAS" = "3" ] || fail "scale.py --apply did not actually scale to 3 (got $REPLICAS)"
 pass "scale.py dry-run and apply"
 
-python restart_unhealthy_pods.py "$NAMESPACE" | grep -q "No unhealthy" \
+RESTART_OUT=$(python restart_unhealthy_pods.py "$NAMESPACE")
+echo "$RESTART_OUT"
+grep -q "No unhealthy" <<< "$RESTART_OUT" \
   || fail "restart_unhealthy_pods.py behaved unexpectedly on a healthy namespace"
 pass "restart_unhealthy_pods.py no-op on healthy pods"
 
-python cleanup.py "$NAMESPACE" | grep -q "Nothing to clean up" \
+CLEANUP_OUT=$(python cleanup.py "$NAMESPACE")
+echo "$CLEANUP_OUT"
+grep -q "Nothing to clean up" <<< "$CLEANUP_OUT" \
   || fail "cleanup.py behaved unexpectedly on a clean namespace"
 pass "cleanup.py no-op when nothing to clean"
 cd ..
@@ -119,9 +125,9 @@ echo "--- 4. probes / CPU requests (L7.1) ---"
 # real container name ("workload"), not a guessed one.
 kubectl patch deployment petclinic -n "$NAMESPACE" --patch-file manifests/probes-patch.yaml \
   || fail "probes-patch.yaml failed to apply — check the container name matches petclinic-app.yml"
-kubectl get deployment petclinic -n "$NAMESPACE" \
-  -o jsonpath='{.spec.template.spec.containers[?(@.name=="workload")].resources.requests.cpu}' \
-  | grep -q "100m" || fail "CPU request was not actually set on the workload container"
+CPU_REQUEST=$(kubectl get deployment petclinic -n "$NAMESPACE" \
+  -o jsonpath='{.spec.template.spec.containers[?(@.name=="workload")].resources.requests.cpu}')
+grep -q "100m" <<< "$CPU_REQUEST" || fail "CPU request was not actually set on the workload container"
 pass "probes-patch.yaml applied CPU requests to the correct container"
 
 echo "--- 5. HPA + load generator (L7.2) ---"
@@ -136,7 +142,7 @@ sleep 20
 LOAD_POD=$(kubectl get pods -n "$NAMESPACE" -l app=load-generator -o jsonpath='{.items[0].metadata.name}')
 LOGS=$(kubectl logs "$LOAD_POD" -n "$NAMESPACE" --tail=20)
 echo "$LOGS"
-echo "$LOGS" | grep -q "HTTP/.*200" \
+grep -q "HTTP/.*200" <<< "$LOGS" \
   || fail "load-generator isn't getting HTTP 200s from the petclinic Service — check port/path (manifests/load-generator.yaml)"
 kubectl delete -f manifests/load-generator.yaml
 pass "load-generator reaches the petclinic Service and gets real 200s"
@@ -149,9 +155,17 @@ helm install kps prometheus-community/kube-prometheus-stack \
   --set grafana.enabled=false \
   --set prometheus.prometheusSpec.serviceMonitorSelectorNilUsesHelmValues=false \
   --wait --timeout 5m
+# Capture into a variable before grepping, not a live pipe from kubectl:
+# under `set -o pipefail`, `grep -q` exits (and closes its stdin) the moment
+# it finds a match, which can SIGPIPE a still-writing kubectl before it's
+# done emitting the rest of a large -o yaml dump - pipefail then reports
+# kubectl's SIGPIPE death as the pipeline's failure even though grep already
+# matched successfully (confirmed on a real run: the rule was genuinely
+# there, per `-o name` listing, but this exact race reported FAIL anyway).
 echo "--- PrometheusRule objects actually present in $NAMESPACE ---"
 kubectl get prometheusrules -n "$NAMESPACE" -o name
-kubectl get prometheusrules -n "$NAMESPACE" -o yaml | grep -q KubePodNotReady \
+KPS_RULES_YAML=$(kubectl get prometheusrules -n "$NAMESPACE" -o yaml)
+grep -q KubePodNotReady <<< "$KPS_RULES_YAML" \
   || fail "KubePodNotReady default rule not found — kube-prometheus-stack version mismatch?"
 pass "kube-prometheus-stack installed, KubePodNotReady rule present"
 
