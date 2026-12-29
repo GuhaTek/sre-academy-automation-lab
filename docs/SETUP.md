@@ -172,23 +172,51 @@ You should see: alert received → remediation action taken → a second
 alert for the same deployment inside 10 minutes logged as
 `skipped_cooldown`.
 
-## Known limitations of this draft
+## Known limitations
 
-- None of this has been run against a real `kind` cluster yet (this
-  sandbox can't reach Docker Hub, so `ci/test_lab.sh` hasn't been
-  cluster-tested here either) — it's been syntax/YAML-checked only.
-  Run `ci/test_lab.sh` on a real machine (or via the ARC-runner CI
-  workflow) end-to-end before the actual training session.
-- `ci/test_lab.sh` currently still stands in `nginx` for the app in
-  one spot — update it to use `manifests/petclinic-db.yml` +
-  `manifests/petclinic-app.yml` (now that those exist) before relying
-  on it as a full pre-training gate.
+- **Verified 2026-12-29, end-to-end, on a real `arc-dev` ARC runner**:
+  `ci/test_lab.sh` now runs clean through all 7 sections against a real
+  `kind` cluster — `.github/workflows/dry-run.yml` run
+  [52502477518](https://github.com/GuhaTek/sre-academy-labs/actions/runs/52502477518)
+  is the proof (cluster + metrics-server, PetClinic + Postgres, all three
+  scripts, probes/CPU patch, HPA + load test, kube-prometheus-stack, and
+  the remediator's in-cluster credentials all passed for real — not just
+  syntax/YAML-checked). Getting there required fixing several real bugs
+  along the way, all on `main` now:
+  - `kind`/`kubectl` install failed writing directly to `/usr/local/bin`
+    under the runner's unprivileged user — fixed via download-to-`/tmp` +
+    `sudo install`.
+  - The known shared-`arc-dev`-runner inotify/fd contention issue
+    (`kube-proxy`/`local-path-provisioner` crash with "too many open
+    files," same as `GuhaTek/gt-dev-vault`'s CI) — mitigated with scoped
+    container pruning + a bounded retry around cluster creation.
+  - `scale.py`/`restart_unhealthy_pods.py`/`cleanup.py`'s `load_client()`
+    tried in-cluster config first, which silently targeted the wrong
+    cluster when run directly in CI (an ARC runner job is itself a Pod,
+    so it always has its own incidental ServiceAccount token) — flipped
+    to kubeconfig-first, in-cluster fallback only.
+  - Several `grep -q` checks raced against `set -o pipefail` (a match
+    found early could SIGPIPE a still-writing producer, and pipefail
+    would report that SIGPIPE as the check's failure even though the
+    match was real) — fixed by capturing output into a variable before
+    grepping it.
+  - The in-cluster-credentials verification step exec'd the wrong path
+    for `restart_unhealthy_pods.py` inside the remediator Pod (the
+    Dockerfile nests it under `scripts/`, not flat) — fixed to use the
+    same `$RESTART_SCRIPT` env var `remediator.py` itself reads.
 - `manifests/alertmanager-remediation-route.yaml` targets this track's
   own self-installed kube-prometheus-stack (release `kps`), which is
   correct now that the two tracks are confirmed separate environments.
-- Haven't verified kube-state-metrics' exact label/metric names for
-  "pod not ready" match 1:1 with what the PrometheusRule in
-  `alertmanager-remediation-route.yaml` expects — kube-prometheus-stack
-  versions vary here. Check `kubectl get prometheusrules -n petclinic`
-  against the actual installed version before trusting the lab-override
-  rule as written.
+- kube-state-metrics' exact label/metric names for "pod not ready" were
+  NOT separately re-verified against `alertmanager-remediation-route.yaml`'s
+  rule during the 2026-12-29 run (that run only confirmed the *default*
+  `KubePodNotReady` rule from kube-prometheus-stack itself, not the
+  lab-override rule's actual alert-firing behavior end-to-end). Confirm
+  `kubectl get prometheusrules -n petclinic` against the override rule
+  before a real training session.
+- Whether PID 1 inside the `dsyer/petclinic` image is the JVM itself or a
+  shell wrapper is still unverified — affects the `kill -STOP 1` demo in
+  step 5. Check with `kubectl exec -n petclinic <pod> -- ps aux` first.
+- `dsyer/petclinic` is still a third-party, untagged (`latest`) image —
+  pin a digest if you want the session reproducible regardless of what's
+  on Docker Hub that day.
