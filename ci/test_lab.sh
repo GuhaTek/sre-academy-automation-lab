@@ -149,6 +149,8 @@ helm install kps prometheus-community/kube-prometheus-stack \
   --set grafana.enabled=false \
   --set prometheus.prometheusSpec.serviceMonitorSelectorNilUsesHelmValues=false \
   --wait --timeout 5m
+echo "--- PrometheusRule objects actually present in $NAMESPACE ---"
+kubectl get prometheusrules -n "$NAMESPACE" -o name
 kubectl get prometheusrules -n "$NAMESPACE" -o yaml | grep -q KubePodNotReady \
   || fail "KubePodNotReady default rule not found — kube-prometheus-stack version mismatch?"
 pass "kube-prometheus-stack installed, KubePodNotReady rule present"
