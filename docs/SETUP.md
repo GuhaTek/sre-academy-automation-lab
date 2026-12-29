@@ -65,6 +65,50 @@ Grafana is deliberately **not** installed here (`grafana.enabled=false`)
    trainees run `kind` commands from inside a WSL2 shell (not plain
    PowerShell) so it talks to the same Docker engine.
 
+## 0. Prerequisites
+
+Trainees previously had to go find install instructions for `kind`,
+`kubectl`, and `helm` themselves — this section exists so QUICKSTART.md
+(and this doc) are self-contained.
+
+**Docker** — install Docker Desktop (Windows/macOS) or Docker Engine
+(Ubuntu) manually; GUI installer step, not scriptable. On Windows,
+enable WSL2 integration for your distro in Docker Desktop's settings.
+
+**kind** (v0.25.0 — matching the version pinned and sha256-verified in
+`.github/workflows/dry-run.yml`, so trainee laptops match CI):
+```
+[ $(uname -m) = x86_64 ] && curl -Lo ./kind https://github.com/kubernetes-sigs/kind/releases/download/v0.25.0/kind-linux-amd64
+[ $(uname -m) = aarch64 ] && curl -Lo ./kind https://github.com/kubernetes-sigs/kind/releases/download/v0.25.0/kind-linux-arm64
+chmod +x ./kind
+sudo mv ./kind /usr/local/bin/kind
+```
+
+**kubectl**:
+```
+curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+chmod +x ./kubectl
+sudo mv ./kubectl /usr/local/bin/kubectl
+```
+(ARM64: swap `linux/amd64` for `linux/arm64` in the URL above.)
+
+**helm**:
+```
+curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+```
+
+**Python 3.12+** — Ubuntu/WSL2 usually ships this already; if not,
+`sudo apt install python3 python3-pip`.
+
+Confirm everything installed correctly:
+```
+docker --version
+kind version
+kubectl version --client
+helm version
+python3 --version
+```
+
 ## 1. Cluster
 
 ```
