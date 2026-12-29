@@ -52,18 +52,25 @@ def log_action(message: str) -> None:
 
 
 def load_client():
-    # In-cluster (e.g. running inside the remediator Pod) first, since that's
-    # how the webhook invokes restart_unhealthy_pods.py; fall back to a local
-    # kubeconfig for trainees running scripts from their own laptop.
+    # Kubeconfig first: this covers trainees running from their own laptop
+    # AND running directly (e.g. in CI, as this repo's dry-run.yml does) on
+    # a self-hosted ARC runner — which is itself a Kubernetes Pod, so it
+    # always has an incidental ServiceAccount token mounted for its OWN
+    # host cluster. Trying in-cluster config first would silently succeed
+    # against that unrelated host cluster instead of the kind cluster under
+    # test, and fail with a confusing RBAC "Forbidden" rather than a clear
+    # error. Fall back to in-cluster only when no kubeconfig exists at all
+    # — the real case being the remediator Pod, which has no kubeconfig
+    # file and must use its own in-cluster credentials.
     try:
-        config.load_incluster_config()
+        config.load_kube_config()
     except config.ConfigException:
         try:
-            config.load_kube_config()
+            config.load_incluster_config()
         except Exception as exc:  # noqa: BLE001 - want a readable message, not a traceback
             sys.exit(
-                "Could not load Kubernetes credentials (not running in-cluster, and no "
-                f"kubeconfig found — is kind running? (`kind get clusters`)): {exc}"
+                "Could not load Kubernetes credentials (no kubeconfig found, and not "
+                f"running in-cluster — is kind running? (`kind get clusters`)): {exc}"
             )
     return client.CoreV1Api()
 

@@ -100,14 +100,27 @@ runtime behavior — not by running the real cluster (this build environment
 couldn't reach Docker Hub to actually spin up `kind`, see "Known
 limitations" below).
 
-1. **In-cluster credentials bug**: all three scripts' `load_client()` only
-   called `config.load_kube_config()` (needs `~/.kube/config`). But the
-   remediator webhook runs `restart_unhealthy_pods.py` *from inside its own
-   Pod* via `subprocess` — there's no kubeconfig file there, only a
-   service-account token. **The self-healing path (the whole point of L7.3)
-   would have failed every time it actually tried to act.** Fixed: now tries
-   `config.load_incluster_config()` first, falls back to
-   `load_kube_config()` for trainees running from their laptops.
+1. **In-cluster credentials bug (found, then found again)**: all three
+   scripts' `load_client()`/`load_clients()` originally only called
+   `config.load_kube_config()` (needs `~/.kube/config`). But the remediator
+   webhook runs `restart_unhealthy_pods.py` *from inside its own Pod* via
+   `subprocess` — there's no kubeconfig file there, only a service-account
+   token. **The self-healing path (the whole point of L7.3) would have
+   failed every time it actually tried to act.** First fix: try
+   `config.load_incluster_config()` first, fall back to `load_kube_config()`.
+   **That introduced a second, real bug**, caught by actually running
+   `ci/test_lab.sh` against a live `arc-dev` run (not predicted up front):
+   a self-hosted ARC runner job is *itself* a Kubernetes Pod on the host
+   cluster, so it always has its own incidental service-account token
+   mounted too — unrelated to the throwaway `kind` cluster the job just
+   created. Preferring in-cluster config meant the scripts, when run
+   directly in CI, silently bound to the **ARC host cluster's** API server
+   instead of the test's `kind` cluster, and failed with a confusing RBAC
+   `Forbidden` reading a deployment that simply didn't exist there. Final
+   fix: flip the order — `load_kube_config()` first (correct for a laptop
+   trainee AND for direct CI invocation), falling back to
+   `load_incluster_config()` only when no kubeconfig exists at all, which
+   is the real signal for "running inside the remediator Pod."
 2. **Wrong container name in `probes-patch.yaml`**: originally targeted
    container name `petclinic`; the real upstream container is named
    `workload`. A Kubernetes strategic-merge patch matches containers by
