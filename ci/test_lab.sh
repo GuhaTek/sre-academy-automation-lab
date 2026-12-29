@@ -40,7 +40,42 @@ cleanup() {
 trap cleanup EXIT
 
 echo "--- 1. cluster ---"
-kind create cluster --name "$CLUSTER"
+# Shared arc-dev runner host, known issue (same as GuhaTek/gt-dev-vault's
+# kind-integration-test.yml): kube-proxy/local-path-provisioner can crash with
+# "too many open files" (inotify watch exhaustion) under host contention from
+# concurrent kind-in-Docker jobs. The real fix needs fs.inotify.max_user_*
+# raised on the ARC runner pod spec itself (infra-owned, not available from
+# here) - sysctl -w from inside the job fails with "Read-only file system".
+# Mitigate what's actually in our control: free up fds/watches left by a
+# previous run of this same job (scoped to our own cluster name so we don't
+# touch other concurrent jobs' containers on the shared host), and retry
+# cluster creation a few times since the contention is timing-dependent, not
+# a fixed failure.
+docker container prune -f --filter "label=io.x-k8s.kind.cluster=${CLUSTER}" || true
+
+create_stable_cluster() {
+  local attempt
+  for attempt in 1 2 3; do
+    echo "cluster creation attempt ${attempt}/3"
+    kind delete cluster --name "$CLUSTER" >/dev/null 2>&1 || true
+    kind create cluster --name "$CLUSTER"
+    echo "waiting 15s for kube-proxy/coredns to stabilize before trusting this attempt..."
+    sleep 15
+    local restarts
+    restarts=$(kubectl get pods -n kube-system -l k8s-app=kube-proxy \
+      -o jsonpath='{.items[*].status.containerStatuses[*].restartCount}' 2>/dev/null || echo "999")
+    if [ -n "$restarts" ] && [ "$(echo "$restarts" | tr ' ' '\n' | sort -rn | head -1)" -le 1 ] \
+      && kubectl wait --for=condition=Ready node --all --timeout=30s >/dev/null 2>&1; then
+      echo "cluster stable on attempt ${attempt}"
+      return 0
+    fi
+    echo "cluster unstable on attempt ${attempt} (kube-proxy restarts: ${restarts:-unknown}) - recreating"
+  done
+  return 1
+}
+
+create_stable_cluster \
+  || fail "kind cluster did not stabilize after 3 attempts (shared arc-dev runner host contention - see comment above)"
 kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
 kubectl patch deployment metrics-server -n kube-system --type=json \
   -p='[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
