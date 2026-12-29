@@ -21,6 +21,26 @@ monolith. There is no vets-service/customers-service/api-gateway to
 choose between — just one Deployment, named `petclinic` throughout
 these files.
 
+## How the Pieces Fit Together
+
+Everything here runs as Pods inside one standalone `kind` cluster — not
+as host processes like Dharsan's native-Linux observability track, so
+nothing is reachable on `localhost` directly; use `kubectl port-forward`
+(or `kubectl exec`) for anything you need to reach from outside the
+cluster.
+
+| Component | Namespace / Service | Role in This Lab |
+|---|---|---|
+| PetClinic | `petclinic` / Service port `80` → container `8080` | Sample Java monolith app, scaled and probed by L6–L7. |
+| Postgres (`demo-db`) | `petclinic`, internal only | Backing store PetClinic needs to pass readiness. |
+| metrics-server | `kube-system`, no user-facing port | Feeds `kubectl top` and the HPA (step 6). |
+| kube-prometheus-stack (Prometheus) | `petclinic` / Service `kps-kube-prometheus-stack-prometheus:9090` | Scrapes cluster/app metrics, evaluates the `KubePodNotReady` alert rule. |
+| kube-prometheus-stack (Alertmanager) | `petclinic` / Service `kps-kube-prometheus-stack-alertmanager:9093` | Routes the pod-not-ready alert to the remediator webhook. |
+| Remediator webhook | `ops` / Service port `8080` | Receives the Alertmanager alert, runs `restart_unhealthy_pods.py` in-cluster (L7.3). |
+
+Grafana is deliberately **not** installed here (`grafana.enabled=false`)
+— that's Dharsan's observability track's scope, not this one's.
+
 ## Still open — do not hand this to trainees until these are closed
 
 1. **Ganesh's webhook decision** — `webhook/remediator.py` is built and
