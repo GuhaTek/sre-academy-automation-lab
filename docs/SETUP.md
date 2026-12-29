@@ -3,6 +3,11 @@
 Local-laptop version: kind (Kubernetes in Docker), Windows + Ubuntu,
 Spring PetClinic as the sample app.
 
+This is the instructor-facing doc — decisions, rationale, and known gaps
+before a real session. For a clean, step-by-step runbook to hand to
+trainees (no caveats, just the commands), use
+[QUICKSTART.md](QUICKSTART.md) instead.
+
 UPDATE (Dec 29): Ganesh confirmed this track needs an actual Kubernetes
 cluster — "kind or something else" — not docker-compose and not plain
 native-Linux processes. Dharsan's observability track (branch
