@@ -84,24 +84,43 @@ kubectl get prometheusrules -n petclinic -o yaml | grep -A2 KubePodNotReady
 cd scripts
 pip install -r requirements.txt
 
-python scale.py petclinic petclinic 3 --dry-run
-python scale.py petclinic petclinic 3 --apply
+python3 scale.py petclinic petclinic 3 --dry-run
+python3 scale.py petclinic petclinic 3 --apply
 
-python restart_unhealthy_pods.py petclinic        # dry-run by default
-python restart_unhealthy_pods.py petclinic --apply
+python3 restart_unhealthy_pods.py petclinic        # dry-run by default
+python3 restart_unhealthy_pods.py petclinic --apply
 
-python cleanup.py petclinic                        # dry-run by default
-python cleanup.py petclinic --apply
+python3 cleanup.py petclinic                        # dry-run by default
+python3 cleanup.py petclinic --apply
 cd ..
 ```
+(Ubuntu/WSL2 ships only `python3`, not a `python` symlink.)
 
 ## Step 7: Probes — Break and Recover
 
 ```
 kubectl patch deployment petclinic -n petclinic --patch-file manifests/probes-patch.yaml
-kubectl exec -n petclinic <pod> -- kill -STOP 1    # hang it
-kubectl describe pod -n petclinic <pod>             # watch readiness fail, then liveness, then a restart
+kubectl get pods -n petclinic -w     # wait for the rollout — the patch adds a startupProbe
+                                      # that needs up to 3 min under the new CPU limit
 ```
+
+To simulate an unhealthy pod, pick one:
+
+```
+# Option A — simplest, shows ReplicaSet self-healing:
+kubectl delete pod -n petclinic <pod>
+kubectl get pods -n petclinic -w
+
+# Option B — breaks the real Postgres dependency instead of the process,
+# so readiness fails (and stays failed) without the pod ever restarting:
+kubectl scale deployment demo-db -n petclinic --replicas=0
+kubectl describe pod -n petclinic <pod>      # watch readiness fail
+kubectl scale deployment demo-db -n petclinic --replicas=1   # recover
+```
+(`kubectl exec ... kill -STOP 1` does **not** work here — the Linux kernel
+silently drops any signal a container's PID 1 hasn't installed a handler
+for, except SIGKILL, and SIGSTOP can never be handled by any process. This
+is universal, not image- or OS-specific.)
 
 ## Step 8: HPA + Load Test
 
@@ -125,14 +144,31 @@ kubectl apply -f manifests/alertmanager-remediation-route.yaml
 
 ## Step 10: Trigger and Verify End-to-End
 
+`restart_unhealthy_pods.py` only ever acts on a crash-looping or
+sustained-NotReady-while-Running pod — not a pod stuck `Pending` on a
+scheduling constraint, since restarting it wouldn't fix that. Create a
+real crash-looping pod so there's something to actually remediate:
+
 ```
-# Hang a pod again (Step 7), then watch the remediator react:
+kubectl create deployment crash-test --image=busybox -n petclinic -- sh -c "exit 1"
+kubectl get pods -n petclinic -l app=crash-test -w     # watch it hit CrashLoopBackOff
+```
+
+Then watch the remediator react (allow 1-3 minutes for the alert's
+`for: 1m` plus evaluation lag):
+
+```
 kubectl logs -n ops deploy/remediator -f
 ```
 
-You should see: alert received → remediation action taken → a second
-alert for the same deployment inside 10 minutes logged as
-`skipped_cooldown`.
+You should see: alert received → remediation action taken
+(`result=APPLIED`) → a second alert within 10 minutes for the same
+source logged as a cooldown skip.
+
+Clean up the test deployment afterward:
+```
+kubectl delete deployment crash-test -n petclinic
+```
 
 ## Step 11: Cleanup
 

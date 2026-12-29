@@ -143,27 +143,44 @@ scope, unrelated to this track.
 cd scripts
 pip install -r requirements.txt
 
-python scale.py petclinic petclinic 3 --dry-run
-python scale.py petclinic petclinic 3 --apply
+python3 scale.py petclinic petclinic 3 --dry-run
+python3 scale.py petclinic petclinic 3 --apply
 
-python restart_unhealthy_pods.py petclinic                 # dry-run by default
-python restart_unhealthy_pods.py petclinic --apply
+python3 restart_unhealthy_pods.py petclinic                 # dry-run by default
+python3 restart_unhealthy_pods.py petclinic --apply
 
-python cleanup.py petclinic                                  # dry-run by default
-python cleanup.py petclinic --apply
+python3 cleanup.py petclinic                                  # dry-run by default
+python3 cleanup.py petclinic --apply
 ```
+(Ubuntu/WSL2 ships only `python3`, not a `python` symlink.)
 
 ## 5. Probes (L7.1)
 
 The app's liveness/readiness probes (`/livez`, `/readyz`) already ship
 in `manifests/petclinic-app.yml` from step 2 — nothing to add there.
-This step adds the CPU requests the HPA (L7.2) needs, then demonstrates
+This step adds the CPU requests the HPA (L7.2) needs, and a
+`startupProbe` to cover the slow JVM startup that CPU limit causes
+(confirmed on a real run — see Known limitations), then demonstrates
 the break/recover cycle:
 
 ```
 kubectl patch deployment petclinic -n petclinic --patch-file ../manifests/probes-patch.yaml
-kubectl exec -n petclinic <pod> -- kill -STOP 1      # hang it
-kubectl describe pod -n petclinic <pod>               # watch readiness fail, then liveness, then a restart
+kubectl get pods -n petclinic -w     # wait for the rollout, up to 3 min per pod
+```
+
+`kubectl exec ... kill -STOP 1` does **not** work to hang the process —
+confirmed on a real run (see Known limitations) that this is a universal
+Linux kernel behavior, not specific to this image. Use one of these
+instead:
+```
+# Option A — simplest, shows ReplicaSet self-healing:
+kubectl delete pod -n petclinic <pod>
+
+# Option B — breaks the real Postgres dependency instead of the process,
+# so readiness fails (and stays failed) without the pod ever restarting:
+kubectl scale deployment demo-db -n petclinic --replicas=0
+kubectl describe pod -n petclinic <pod>      # watch readiness fail
+kubectl scale deployment demo-db -n petclinic --replicas=1   # recover
 ```
 
 ## 6. HPA + load test (L7.2)
@@ -185,13 +202,21 @@ kubectl apply -f ../manifests/remediator-deployment.yaml
 kubectl apply -f ../manifests/alertmanager-remediation-route.yaml
 ```
 
-Trigger it by hanging a pod (step 5) and watching:
+`restart_unhealthy_pods.py` only ever acts on a crash-looping or
+sustained-NotReady-while-Running pod, not one stuck `Pending` on a
+scheduling constraint (restarting that wouldn't fix anything). Trigger
+it with a real crash-looping pod:
 ```
+kubectl create deployment crash-test --image=busybox -n petclinic -- sh -c "exit 1"
+kubectl get pods -n petclinic -l app=crash-test -w     # watch it hit CrashLoopBackOff
 kubectl logs -n ops deploy/remediator -f
 ```
-You should see: alert received → remediation action taken → a second
-alert for the same deployment inside 10 minutes logged as
-`skipped_cooldown`.
+You should see: alert received → remediation action taken
+(`result=APPLIED`) → a second alert for the same source inside 10
+minutes logged as a cooldown skip. Clean up afterward:
+```
+kubectl delete deployment crash-test -n petclinic
+```
 
 ## Known limitations
 
@@ -228,16 +253,45 @@ alert for the same deployment inside 10 minutes logged as
 - `manifests/alertmanager-remediation-route.yaml` targets this track's
   own self-installed kube-prometheus-stack (release `kps`), which is
   correct now that the two tracks are confirmed separate environments.
-- kube-state-metrics' exact label/metric names for "pod not ready" were
-  NOT separately re-verified against `alertmanager-remediation-route.yaml`'s
-  rule during the 2026-12-29 run (that run only confirmed the *default*
-  `KubePodNotReady` rule from kube-prometheus-stack itself, not the
-  lab-override rule's actual alert-firing behavior end-to-end). Confirm
-  `kubectl get prometheusrules -n petclinic` against the override rule
-  before a real training session.
-- Whether PID 1 inside the `dsyer/petclinic` image is the JVM itself or a
-  shell wrapper is still unverified — affects the `kill -STOP 1` demo in
-  step 5. Check with `kubectl exec -n petclinic <pod> -- ps aux` first.
+- **Verified 2026-12-29, end-to-end, on a real trainee's Windows 11 +
+  WSL2 (Docker Desktop) laptop** — the first full run outside CI. Found
+  and fixed several more real bugs beyond the CI run above, all on
+  `main` now:
+  - PID 1 inside a container (the "init" of its PID namespace) has any
+    signal it hasn't installed a handler for silently dropped by the
+    Linux kernel, except SIGKILL — and SIGSTOP can never be handled by
+    any process, so it's always discarded. Confirmed this is universal
+    (not JVM- or image-specific) by reproducing it against a plain
+    `busybox sleep` run as PID 1. The step-5 `kill -STOP 1` demo as
+    originally written cannot work for this app (or any single-process
+    container with no `tini`/`dumb-init` wrapper); step 5 above now uses
+    `kubectl delete pod` or scaling down the DB dependency instead.
+  - The CPU `limits.cpu: 250m` added by `probes-patch.yaml` throttled
+    JVM startup hard enough that new pods never finished starting within
+    the existing liveness probe's 30s grace window, crash-looping
+    forever. Fixed with a `startupProbe` (see `probes-patch.yaml`).
+  - `manifests/alertmanager-remediation-route.yaml`'s lab-override
+    `KubePodNotReady` rule matched pod *phase* only
+    (`Pending|Unknown|Failed`), which a `Running`-but-unready pod never
+    enters — while `restart_unhealthy_pods.py` only ever acts on
+    crash-looping or sustained-NotReady-while-Running pods, never on a
+    `Pending` one. These two conditions never overlapped, so no scenario
+    could ever show a real remediation action end-to-end. Fixed by ORing
+    in a check against the pod's actual `Ready` condition. Confirmed
+    working after the fix: alert fired, webhook called, and the
+    remediator actually restarted a crash-looping test pod
+    (`result=APPLIED`), with the 10-minute cooldown also confirmed
+    independently per alert source.
+  - `python` isn't on PATH on stock Ubuntu/WSL2, only `python3` — all
+    script invocations in this doc and `QUICKSTART.md` now use `python3`.
+  - A PDF-rendering bug (CSS line-wrapping dropping a hyphen at the wrap
+    point) caused several copy-pasted commands from the trainee PDF to
+    silently corrupt in two different ways — fixed in the PDF build, not
+    in this repo, but noted here since it caused real confusion during
+    this run.
+- PID 1 inside the `dsyer/petclinic` image is confirmed to be the JVM
+  itself (`java org.springframework.boot.loader.launch.JarLauncher`),
+  not a shell wrapper — verified via `ps aux` during the WSL2 run above.
 - `dsyer/petclinic` is still a third-party, untagged (`latest`) image —
   pin a digest if you want the session reproducible regardless of what's
   on Docker Hub that day.

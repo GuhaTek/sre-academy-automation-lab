@@ -13,6 +13,15 @@
 # needs as a baseline to compute a percentage against.
 #
 #   kubectl patch deployment petclinic -n petclinic --patch-file probes-patch.yaml
+#
+# CONFIRMED on a real run: the 250m CPU limit below throttles JVM startup
+# hard enough that it doesn't reach a listening state within the existing
+# liveness probe's 3x10s=30s grace window (delay=0s), so every new pod
+# crash-loops forever on CrashLoopBackOff before it ever gets a chance to
+# start. The fix is a startupProbe: it defers the liveness/readiness
+# checks until the app is actually up, using the same /livez endpoint
+# with a generous 3-minute budget, after which the normal (fast) liveness
+# probe takes back over for genuinely detecting a later hang.
 spec:
   template:
     spec:
@@ -23,16 +32,37 @@ spec:
               cpu: "100m"
             limits:
               cpu: "250m"
+          startupProbe:
+            httpGet:
+              path: /livez
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 36   # 36 x 5s = 3 minutes to finish starting under the CPU limit above
 ---
-# To hang the process for the "break" half of the lab (equivalent to the
-# original kill -STOP 1 step), exec into the pod and suspend the JVM.
-# UNVERIFIED: whether PID 1 in the dsyer/petclinic image is the JVM
-# itself or a shell wrapper — check with
-# `kubectl exec -n petclinic <pod> -- ps aux` before the session.
+# "Break" step — CONFIRMED on a real run that `kill -STOP 1` / `kill -19 1`
+# does NOT work here, and this is not image- or OS-specific: it's a
+# universal Linux kernel behavior. A process that is PID 1 of a container
+# (i.e. the "init" of its PID namespace) has any signal it hasn't
+# explicitly installed a handler for silently dropped, with SIGKILL as the
+# only exception. SIGSTOP can never be handled by any process (the kernel
+# enforces that), so it's always discarded for a container's PID 1 — this
+# was verified directly against a plain `busybox sleep` run as PID 1, not
+# just against this JVM, ruling out a JVM- or Paketo-image-specific cause.
+# This applies to any single-process container (no tini/dumb-init wrapper
+# in front of the app), which is the case here.
 #
-#   kubectl exec -n petclinic <pod> -- kill -STOP 1
+# Use one of these instead to actually demonstrate self-healing:
 #
-# To resume it manually (skip this if you want trainees to watch
-# Kubernetes recover it on its own via the liveness probe):
+#   Option A — simplest, shows ReplicaSet self-healing:
+#     kubectl delete pod -n petclinic <pod>
+#     kubectl get pods -n petclinic -w
 #
-#   kubectl exec -n petclinic <pod> -- kill -CONT 1
+#   Option B — closer to a real probe-driven failure: break the real
+#   Postgres dependency instead of the process. Spring Boot's liveness
+#   group deliberately excludes DB connectivity by design, so this fails
+#   readiness only (pod stays Running, marked NotReady, pulled out of the
+#   Service) without the liveness probe ever restarting it — a clean,
+#   sustained "unhealthy but not self-recovering" state:
+#     kubectl scale deployment demo-db -n petclinic --replicas=0
+#     kubectl describe pod -n petclinic <pod>      # watch readiness fail
+#     kubectl scale deployment demo-db -n petclinic --replicas=1   # recover

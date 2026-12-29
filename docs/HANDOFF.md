@@ -165,23 +165,28 @@ job — currently a placeholder (`[self-hosted, linux]`).
 
 ## Known limitations / still open
 
-- **Nothing has been run against a real cluster yet.** Run
-  `ci/test_lab.sh` (or trigger the GitHub Actions workflow) on a machine
-  with real internet access before trusting this for a live training
-  session.
-- Whether PID 1 inside the `dsyer/petclinic` image is the JVM itself or a
-  shell wrapper is unverified — affects the `kill -STOP 1` "break it" demo
-  step in `docs/SETUP.md` / L7.1. Check with
-  `kubectl exec -n petclinic <pod> -- ps aux` before a real session.
+- **Fully run end-to-end twice now**: once in CI against a real `kind`
+  cluster (`.github/workflows/dry-run.yml` run 52502477518), and once by
+  a real trainee on Windows 11 + WSL2 (Docker Desktop), all the way
+  through to a confirmed real remediation action
+  (`result=APPLIED`). See `docs/SETUP.md`'s "Known limitations" for the
+  full list of real bugs found and fixed across both runs — several were
+  only ever going to surface on a real machine (PID 1's SIGSTOP being
+  silently dropped by the kernel, JVM startup throttled to death by the
+  CPU limit, the alert/remediation-script criteria never overlapping).
+- PID 1 inside `dsyer/petclinic` is confirmed to be the JVM itself
+  (`java org.springframework.boot.loader.launch.JarLauncher`), not a
+  shell wrapper — verified via `ps aux` on the WSL2 run. This is now
+  moot for the "break it" demo anyway, since `kill -STOP 1` doesn't work
+  on any container's PID 1 regardless (see `docs/SETUP.md`); step 5 uses
+  `kubectl delete pod` or scaling down the DB dependency instead.
 - `dsyer/petclinic` is a third-party Docker Hub image, untagged (`latest`)
   — pin a digest if you want the training session to be reproducible
   regardless of what's on Docker Hub that day.
-- kube-state-metrics' exact label/metric names for "pod not ready" haven't
-  been verified 1:1 against what `alertmanager-remediation-route.yaml`'s
-  `PrometheusRule` expects — kube-prometheus-stack versions vary here.
 - Ganesh's decision on whether he's providing his own webhook receiver vs.
   using the one built here (`webhook/remediator.py`) — not yet confirmed
-  either way; this repo's webhook is built and ready regardless.
+  either way; this repo's webhook is built, deployed, and confirmed
+  working end-to-end regardless.
 
 ## User preferences to carry over
 

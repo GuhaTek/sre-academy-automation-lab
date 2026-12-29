@@ -30,6 +30,19 @@ spec:
 # lab fits in its 20-minute slot. This OVERRIDES the stock rule for lab
 # purposes only — do not ship this change anywhere outside the training
 # cluster, a 1-minute threshold is too noisy for real use.
+#
+# CONFIRMED BUG (now fixed below) from a real run: the stock expr only
+# matches pod PHASE (Pending|Unknown|Failed). A CrashLoopBackOff pod, or
+# any pod whose READINESS probe is failing, stays phase=Running the whole
+# time — Kubernetes never changes phase just because a container isn't
+# ready. restart_unhealthy_pods.py, on the other hand, only ever acts on
+# crash-looping or sustained-NotReady-while-Running pods (restarting a
+# Pending pod can't fix a scheduling/capacity problem, so it correctly
+# ignores those). With the original expr, these two conditions never
+# overlapped: whatever triggered the alert was never something the
+# script would act on, and vice versa — so no scenario could ever show
+# an actual remediation end-to-end. Fixed by ORing in a check against the
+# pod's actual Ready condition, so Running-but-unready pods also count.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -43,13 +56,19 @@ spec:
       rules:
         - alert: KubePodNotReady
           expr: |
-            sum by (namespace, pod) (
-              max by (namespace, pod) (
-                kube_pod_status_phase{namespace="petclinic", phase=~"Pending|Unknown|Failed"}
-              ) * on (namespace, pod) group_left(owner_kind) topk by (namespace, pod) (
-                1, max by (namespace, pod, owner_kind) (kube_pod_owner{owner_kind!="Job"})
-              )
-            ) > 0
+            (
+              sum by (namespace, pod) (
+                max by (namespace, pod) (
+                  kube_pod_status_phase{namespace="petclinic", phase=~"Pending|Unknown|Failed"}
+                ) * on (namespace, pod) group_left(owner_kind) topk by (namespace, pod) (
+                  1, max by (namespace, pod, owner_kind) (kube_pod_owner{owner_kind!="Job"})
+                )
+              ) > 0
+            )
+            or
+            (
+              kube_pod_status_ready{namespace="petclinic", condition="false"} == 1
+            )
           for: 1m
           labels:
             severity: warning
