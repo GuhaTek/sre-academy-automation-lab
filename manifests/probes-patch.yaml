@@ -1,0 +1,38 @@
+# SRE Academy Lab L7.1 — probes: break and recover
+#
+# CORRECTION: the upstream spring-petclinic k8s manifest
+# (manifests/petclinic-app.yml, vendored from the repo's own k8s/) ALREADY
+# ships working liveness/readiness probes at /livez and /readyz (enabled
+# via management.endpoint.health.probes.add-additional-paths=true). An
+# earlier draft of this file duplicated that with different paths
+# (/actuator/health/liveness etc.) AND the wrong container name
+# ("petclinic" instead of the real "workload") — a strategic-merge patch
+# matches containers by name, so applying that version would have added
+# a second, broken container instead of patching the real one. This file
+# now only adds what's genuinely missing: CPU requests, which HPA (L7.2)
+# needs as a baseline to compute a percentage against.
+#
+#   kubectl patch deployment petclinic -n petclinic --patch-file probes-patch.yaml
+spec:
+  template:
+    spec:
+      containers:
+        - name: workload  # must match manifests/petclinic-app.yml's container name
+          resources:
+            requests:
+              cpu: "100m"
+            limits:
+              cpu: "250m"
+---
+# To hang the process for the "break" half of the lab (equivalent to the
+# original kill -STOP 1 step), exec into the pod and suspend the JVM.
+# UNVERIFIED: whether PID 1 in the dsyer/petclinic image is the JVM
+# itself or a shell wrapper — check with
+# `kubectl exec -n petclinic <pod> -- ps aux` before the session.
+#
+#   kubectl exec -n petclinic <pod> -- kill -STOP 1
+#
+# To resume it manually (skip this if you want trainees to watch
+# Kubernetes recover it on its own via the liveness probe):
+#
+#   kubectl exec -n petclinic <pod> -- kill -CONT 1

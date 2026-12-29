@@ -1,0 +1,45 @@
+name: SRE Academy automation lab — dry run
+
+on:
+  workflow_dispatch: {}
+  pull_request:
+    paths:
+      - "scripts/**"
+      - "manifests/**"
+      - "webhook/**"
+      - "ci/**"
+
+jobs:
+  dry-run:
+    # CHANGE THIS to your actual ARC runner label(s) before using.
+    runs-on: [self-hosted, linux]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kind
+        run: |
+          curl -fsSL -o /usr/local/bin/kind \
+            "https://github.com/kubernetes-sigs/kind/releases/download/v0.25.0/kind-linux-amd64"
+          chmod +x /usr/local/bin/kind
+
+      - name: Install kubectl
+        run: |
+          KVER=$(curl -fsSL https://dl.k8s.io/release/stable.txt)
+          curl -fsSL -o /usr/local/bin/kubectl \
+            "https://dl.k8s.io/release/${KVER}/bin/linux/amd64/kubectl"
+          chmod +x /usr/local/bin/kubectl
+
+      - name: Install helm
+        uses: azure/setup-helm@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run end-to-end dry run
+        run: bash ci/test_lab.sh
+
+      - name: Always clean up leftover kind clusters
+        if: always()
+        run: kind get clusters | xargs -r -n1 kind delete cluster --name || true

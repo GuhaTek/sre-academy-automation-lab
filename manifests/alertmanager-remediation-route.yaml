@@ -1,0 +1,57 @@
+# SRE Academy Lab L7.3 — routes KubePodNotReady to the remediator webhook.
+#
+# KubePodNotReady is a DEFAULT alert shipped by kube-prometheus-stack
+# (via the kubernetes-mixin) — it does not need to be created. It ships
+# with `for: 15m`, which is too long for a 20-minute lab slot: override
+# it to 1m for the exercise (second resource below), otherwise trainees
+# will spend most of the lab waiting for the alert to fire.
+#
+# This targets THIS TRACK's own self-installed kube-prometheus-stack
+# (helm install kps ...; see SETUP.md step 3) — not Dharsan's
+# docker-compose stack, which has no visibility into Kubernetes pod
+# state. Fully self-contained, no dependency on his setup.
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata:
+  name: remediation-route
+  namespace: petclinic
+spec:
+  route:
+    receiver: remediator
+    matchers:
+      - name: alertname
+        value: KubePodNotReady
+  receivers:
+    - name: remediator
+      webhookConfigs:
+        - url: http://remediator.ops.svc.cluster.local:8080/alert
+---
+# Shortens the default KubePodNotReady "for: 15m" to "for: 1m" so the
+# lab fits in its 20-minute slot. This OVERRIDES the stock rule for lab
+# purposes only — do not ship this change anywhere outside the training
+# cluster, a 1-minute threshold is too noisy for real use.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: kube-pod-not-ready-lab-override
+  namespace: petclinic
+  labels:
+    release: kps   # matches the helm release name from SETUP.md step 3 (this track's own install)
+spec:
+  groups:
+    - name: kube-pod-not-ready-lab-override
+      rules:
+        - alert: KubePodNotReady
+          expr: |
+            sum by (namespace, pod) (
+              max by (namespace, pod) (
+                kube_pod_status_phase{namespace="petclinic", phase=~"Pending|Unknown|Failed"}
+              ) * on (namespace, pod) group_left(owner_kind) topk by (namespace, pod) (
+                1, max by (namespace, pod, owner_kind) (kube_pod_owner{owner_kind!="Job"})
+              )
+            ) > 0
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Lab override: pod {{ $labels.pod }} not ready for 1m+"
