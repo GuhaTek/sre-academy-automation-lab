@@ -71,8 +71,7 @@ Grafana is deliberately **not** installed here (`grafana.enabled=false`)
 kind create cluster --name sre-lab
 kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
 # kind's nodes use self-signed kubelet certs; metrics-server needs this patch to scrape them:
-kubectl patch deployment metrics-server -n kube-system --type=json \
-  -p='[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
+kubectl patch deployment metrics-server -n kube-system --type=json -p='[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
 ```
 
 Windows: run this inside a WSL2 shell with Docker Desktop's WSL2
@@ -120,10 +119,7 @@ than depending on Dharsan's stack).
 ```
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
 helm repo update
-helm install kps prometheus-community/kube-prometheus-stack \
-  -n petclinic --create-namespace \
-  --set grafana.enabled=false \
-  --set prometheus.prometheusSpec.serviceMonitorSelectorNilUsesHelmValues=false
+helm install kps prometheus-community/kube-prometheus-stack -n petclinic --create-namespace --set grafana.enabled=false --set prometheus.prometheusSpec.serviceMonitorSelectorNilUsesHelmValues=false
 ```
 
 `grafana.enabled=false` because this track doesn't need dashboards —
