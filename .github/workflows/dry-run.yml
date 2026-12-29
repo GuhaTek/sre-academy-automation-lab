@@ -11,8 +11,7 @@ on:
 
 jobs:
   dry-run:
-    # CHANGE THIS to your actual ARC runner label(s) before using.
-    runs-on: [self-hosted, linux]
+    runs-on: arc-dev
     steps:
       - uses: actions/checkout@v4
 
