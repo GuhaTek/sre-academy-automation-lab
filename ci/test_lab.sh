@@ -178,8 +178,11 @@ kubectl wait --for=condition=available --timeout=120s deployment/remediator -n "
 pass "remediator webhook deployed"
 
 echo "--- 7. remediator in-cluster credential fix (the bug this CI exists to catch) ---"
+# Use $RESTART_SCRIPT (same env var remediator.py itself reads) rather than
+# a hardcoded path - the Dockerfile places the script at
+# /app/scripts/restart_unhealthy_pods.py, not flat under /app/.
 kubectl exec -n "$OPS_NAMESPACE" deploy/remediator -- \
-  python restart_unhealthy_pods.py "$NAMESPACE" \
+  sh -c 'python "$RESTART_SCRIPT" "$0"' "$NAMESPACE" \
   || fail "restart_unhealthy_pods.py failed when run from inside the remediator Pod (in-cluster config not working)"
 pass "restart_unhealthy_pods.py runs successfully in-cluster (service account auth works)"
 
