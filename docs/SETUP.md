@@ -8,19 +8,18 @@ before a real session. For a clean, step-by-step runbook to hand to
 trainees (no caveats, just the commands), use
 [QUICKSTART.md](QUICKSTART.md) instead.
 
-UPDATE (Dec 29): Ganesh confirmed this track needs an actual Kubernetes
-cluster - "kind or something else" - not docker-compose and not plain
-native-Linux processes. Dharsan's observability track (branch
-`sre-otel-production-linux`) has since moved to native Linux with no
-Docker and no Kubernetes at all, so the two tracks are now confirmed
-as separate environments by design, not an open question: this track
-runs its own standalone `kind` cluster, decoupled from whatever
-Dharsan's track does. This lab's alerting (L7.3) is SELF-CONTAINED -
-its own minimal Prometheus/Alertmanager/kube-state-metrics, installed
-by this track, independent of Dharsan's stack either way.
+This track needs an actual Kubernetes cluster - `kind` or equivalent -
+not docker-compose and not plain native-Linux processes. The separate
+SRE Academy observability track runs on native Linux with no Docker and
+no Kubernetes at all, so the two tracks are confirmed as separate
+environments by design: this track runs its own standalone `kind`
+cluster, fully decoupled from the other track's stack. This lab's
+alerting (L7.3) is SELF-CONTAINED - its own minimal
+Prometheus/Alertmanager/kube-state-metrics, installed by this track,
+independent of anything else.
 
-IMPORTANT: Ganesh linked `github.com/spring-projects/spring-petclinic` -
-the single-module MONOLITH (one app, one Deployment), not the separate
+This lab targets `github.com/spring-projects/spring-petclinic` - the
+single-module MONOLITH (one app, one Deployment), not the separate
 `spring-petclinic-microservices` repo. Everything below targets the
 monolith. There is no vets-service/customers-service/api-gateway to
 choose between - just one Deployment, named `petclinic` throughout
@@ -29,10 +28,10 @@ these files.
 ## How the Pieces Fit Together
 
 Everything here runs as Pods inside one standalone `kind` cluster - not
-as host processes like Dharsan's native-Linux observability track, so
-nothing is reachable on `localhost` directly; use `kubectl port-forward`
-(or `kubectl exec`) for anything you need to reach from outside the
-cluster.
+as host processes like the other SRE Academy track's native-Linux
+setup, so nothing is reachable on `localhost` directly; use
+`kubectl port-forward` (or `kubectl exec`) for anything you need to
+reach from outside the cluster.
 
 | Component | Namespace / Service | Role in This Lab |
 |---|---|---|
@@ -44,12 +43,12 @@ cluster.
 | Remediator webhook | `ops` / Service port `8080` | Receives the Alertmanager alert, runs `restart_unhealthy_pods.py` in-cluster (L7.3). |
 
 Grafana is deliberately **not** installed here (`grafana.enabled=false`)
-- that's Dharsan's observability track's scope, not this one's.
+- dashboards are the other SRE Academy track's scope, not this one's.
 
 ## Still open - do not hand this to trainees until these are closed
 
-1. **Ganesh's webhook decision** - `webhook/remediator.py` is built and
-   ready regardless of his answer. If he says he's providing one instead,
+1. **External webhook decision** - `webhook/remediator.py` is built and
+   ready regardless. If an externally-provided webhook is used instead,
    just skip the `manifests/remediator-deployment.yaml` step below.
 2. **Laptop RAM** - PetClinic + Postgres + our own
    Prometheus/Alertmanager/kube-state-metrics (step 3 below) is heavier
@@ -153,13 +152,13 @@ Note the app's container is named `workload`, not `petclinic` -
 matters for `manifests/probes-patch.yaml` below, which patches it by
 name.
 
-## 3. This track's own Prometheus + Alertmanager (self-contained, not Dharsan's)
+## 3. This track's own Prometheus + Alertmanager (self-contained)
 
 Only what L7.3 needs to detect pod-not-ready state: Prometheus,
 Alertmanager, and kube-state-metrics (the piece that actually watches
 Kubernetes pod status - a docker-compose Prometheus wouldn't have this
 unless separately wired up, so this track installs it directly rather
-than depending on Dharsan's stack).
+than depending on another track's stack).
 
 ```
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
@@ -168,8 +167,8 @@ helm install kps prometheus-community/kube-prometheus-stack -n petclinic --creat
 ```
 
 `grafana.enabled=false` because this track doesn't need dashboards -
-Dharsan's observability track owns that. Release name `kps` here is
-now something WE control, so `manifests/alertmanager-remediation-route.yaml`
+that's the other track's scope. Release name `kps` here is something
+this track fully controls, so `manifests/alertmanager-remediation-route.yaml`
 (which expects release label `kps`) is accurate as shipped, not a guess
 about someone else's install.
 
@@ -177,10 +176,6 @@ Confirm `KubePodNotReady` exists as a default rule:
 ```
 kubectl get prometheusrules -n petclinic -o yaml | grep -A2 KubePodNotReady
 ```
-
-Note: Ganesh also pointed Dharsan at Grafana Faro (frontend/browser-side
-observability - real user monitoring, not server metrics). That's his
-scope, unrelated to this track.
 
 ## 4. Automation scripts
 

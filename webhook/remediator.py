@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-remediator.py — SRE Academy Lab L7.3: alert-to-remediation webhook receiver.
+remediator.py - SRE Academy Lab L7.3: alert-to-remediation webhook receiver.
 
 Why this exists (this is the answer to Ganesh's "what's the use case"
-question): Alertmanager can only send an HTTP POST when an alert fires —
+question): Alertmanager can only send an HTTP POST when an alert fires -
 it cannot run a script by itself. This is the small service that sits on
 the receiving end of that POST, decides whether the alert is one it's
 allowed to act on, applies a cool-down so a flapping alert doesn't
@@ -28,7 +28,7 @@ Safety rules:
       (default: petclinic). Anything else is logged and ignored.
     - Cool-down: skips a second action for the same deployment within
       COOLDOWN_MINUTES (default 10) of the last one, and logs the skip.
-    - Calls restart_unhealthy_pods.py with --max-actions 1 --apply — one
+    - Calls restart_unhealthy_pods.py with --max-actions 1 --apply - one
       pod per trigger, not a mass restart.
 
 Run:
@@ -59,7 +59,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 log = logging.getLogger("remediator")
 
 # In-memory cool-down tracker: {deployment_name: last_action_datetime}.
-# A restart of this process clears it — fine for a training lab; a
+# A restart of this process clears it - fine for a training lab; a
 # production version would persist this somewhere durable.
 _last_action: dict[str, datetime.datetime] = {}
 

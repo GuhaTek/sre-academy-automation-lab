@@ -1,16 +1,16 @@
 # Vendored from spring-projects/spring-petclinic's own k8s/petclinic.yml
 # (the repo Ganesh linked), with `namespace: petclinic` added so it lands
 # in the right place regardless of current kube-context. Unmodified
-# otherwise — this is the upstream-maintained, ready-to-apply manifest,
+# otherwise - this is the upstream-maintained, ready-to-apply manifest,
 # not something we built ourselves.
 #
-# NOTE: the container is named "workload", not "petclinic" — matters for
+# NOTE: the container is named "workload", not "petclinic" - matters for
 # any strategic-merge patch (see probes-patch.yaml) targeting it by name.
 # NOTE: image is a public demo image (dsyer/petclinic, untagged = latest)
 # maintained by a Spring engineer, not something we control or have
-# pinned — if it ever disappears or changes behavior, that's an upstream
+# pinned - if it ever disappears or changes behavior, that's an upstream
 # risk, not a bug in this track's own scripts/manifests.
-# NOTE: requires db.yml (Postgres) to be applied first/alongside — the
+# NOTE: requires db.yml (Postgres) to be applied first/alongside - the
 # app won't become Ready without it.
 apiVersion: v1
 kind: Service

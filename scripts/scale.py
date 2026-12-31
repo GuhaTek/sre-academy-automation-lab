@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-scale.py — SRE Academy Lab L6.2: safe deployment scaling.
+scale.py - SRE Academy Lab L6.2: safe deployment scaling.
 
 Cross-platform (Windows/Ubuntu) replacement for the original scale.sh.
 Uses the Kubernetes Python client directly rather than shelling out to
@@ -54,13 +54,13 @@ def log_action(message: str) -> None:
 def load_client():
     # Kubeconfig first: this covers trainees running from their own laptop
     # AND running directly (e.g. in CI, as this repo's dry-run.yml does) on
-    # a self-hosted ARC runner — which is itself a Kubernetes Pod, so it
+    # a self-hosted ARC runner - which is itself a Kubernetes Pod, so it
     # always has an incidental ServiceAccount token mounted for its OWN
     # host cluster. Trying in-cluster config first would silently succeed
     # against that unrelated host cluster instead of the kind cluster under
     # test, and fail with a confusing RBAC "Forbidden" rather than a clear
     # error. Fall back to in-cluster only when no kubeconfig exists at all
-    # — the real case being the remediator Pod, which has no kubeconfig
+    # - the real case being the remediator Pod, which has no kubeconfig
     # file and must use its own in-cluster credentials.
     try:
         config.load_kube_config()
@@ -70,7 +70,7 @@ def load_client():
         except Exception as exc:  # noqa: BLE001 - want a readable message, not a traceback
             sys.exit(
                 "Could not load Kubernetes credentials (no kubeconfig found, and not "
-                f"running in-cluster — is kind running? (`kind get clusters`)): {exc}"
+                f"running in-cluster - is kind running? (`kind get clusters`)): {exc}"
             )
     return client.AppsV1Api()
 

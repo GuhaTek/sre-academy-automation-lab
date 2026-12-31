@@ -11,15 +11,16 @@ is built the way it is).
 - **Sushil ("offset")** - SRE at GuhaTek Consulting Services, building this
   automation track.
 - **Anuprabha M V** - teammate, co-building the automation track.
-- **Ganesh Padmanaban** - manager, assigned the SRE Academy training work.
-- **Dharsan V** - building the parallel **observability** track (separate
-  from this one).
+- This track's manager assigned the SRE Academy training work and owns
+  track-level decisions.
+- A separate engineer is building the parallel **observability** track
+  (separate from this one).
 
 ## What this is
 
 GuhaTek's "SRE Academy" training has (at least) two tracks:
-- **Observability** (Dharsan's) - currently a native-Linux setup (no Docker,
-  no Kubernetes) running Spring PetClinic with Prometheus/Grafana/Jaeger/
+- **Observability** - currently a native-Linux setup (no Docker, no
+  Kubernetes) running Spring PetClinic with Prometheus/Grafana/Jaeger/
   OpenSearch installed directly on the host (branch
   `sre-otel-production-linux` of `dharsanv-guhateh/sre-otel-observability-lab`).
 - **Automation** (Sushil & Anuprabha's - this repo) - L6-L7: scaling scripts,
@@ -27,23 +28,26 @@ GuhaTek's "SRE Academy" training has (at least) two tracks:
 
 ## Key decision: the two tracks are separate environments
 
-Ganesh's original ask said self-healing should use "Kubernetes healthchecks."
+The original ask said self-healing should use "Kubernetes healthchecks."
 Over several rounds of back-and-forth (the environment assumption kept
 shifting - minikube, then docker-compose, then native-Linux-no-k8s for
-Dharsan's side), Ganesh was asked directly to clarify, and confirmed:
+the observability side), management was asked directly to clarify, and
+confirmed:
 
-> "purely native kube" = an **actual Kubernetes cluster** (he suggested `kind`
-> or similar), **not** Dharsan's native-Linux/no-Kubernetes setup.
+> "purely native kube" = an **actual Kubernetes cluster** (`kind` or
+> similar suggested), **not** the observability track's
+> native-Linux/no-Kubernetes setup.
 
 So: **this automation track runs its own standalone `kind` cluster**,
-completely decoupled from whatever Dharsan's observability track does. This
+completely decoupled from whatever the observability track does. This
 is deliberate and confirmed, not an open question.
 
 ## Sample app
 
 Spring PetClinic - specifically the **monolith**
 (`github.com/spring-projects/spring-petclinic`), not the separate
-`spring-petclinic-microservices` repo. Ganesh linked this repo directly.
+`spring-petclinic-microservices` repo. This repo was provided directly
+as the target for this lab.
 
 Important facts discovered by actually reading the upstream repo's `k8s/`
 folder (don't rebuild this from assumptions - it's vendored into this repo):
@@ -163,8 +167,8 @@ job - currently a placeholder (`[self-hosted, linux]`).
   automation track. Renamed to **`GuhaTek/sre-academy-automation-lab`**
   on 2026-12-31 to make the track scope explicit - this repo is
   specifically the kind-based automation track (L6-L7), not an umbrella
-  for every SRE Academy track (e.g. Dharsan's separate native-Linux
-  observability track stays in its own repo).
+  for every SRE Academy track (the separate native-Linux observability
+  track stays in its own repo).
 - Should be **private**.
 
 ## Known limitations / still open
@@ -187,10 +191,10 @@ job - currently a placeholder (`[self-hosted, linux]`).
 - `dsyer/petclinic` is a third-party Docker Hub image, untagged (`latest`)
   - pin a digest if you want the training session to be reproducible
   regardless of what's on Docker Hub that day.
-- Ganesh's decision on whether he's providing his own webhook receiver vs.
-  using the one built here (`webhook/remediator.py`) - not yet confirmed
-  either way; this repo's webhook is built, deployed, and confirmed
-  working end-to-end regardless.
+- Decision pending on whether an externally-provided webhook receiver
+  will be used instead of the one built here (`webhook/remediator.py`) -
+  not yet confirmed either way; this repo's webhook is built, deployed,
+  and confirmed working end-to-end regardless.
 
 ## User preferences to carry over
 

@@ -1,12 +1,12 @@
-# SRE Academy Lab L7.2 — HPA and load test.
+# SRE Academy Lab L7.2 - HPA and load test.
 #
 # Prerequisites this depends on:
 #   1. metrics-server running: `see docs/SETUP.md step 1 (kind + metrics-server patch)`
 #   2. The target Deployment has CPU *requests* set (HPA can't compute a
-#      percentage without a baseline to divide by) — see the commented
+#      percentage without a baseline to divide by) - see the commented
 #      resources block below.
 #
-# NOTE: spring-projects/spring-petclinic is a single-module monolith —
+# NOTE: spring-projects/spring-petclinic is a single-module monolith -
 # ONE app, ONE Deployment (named "petclinic" below). There is no
 # vets-service/customers-service to pick between, unlike the separate
 # spring-petclinic-microservices variant.
@@ -37,6 +37,6 @@ spec:
       stabilizationWindowSeconds: 300  # ~5 min, matches the SOP's "watch scale-in" step
 
 # CPU requests (which this HPA needs as a baseline to compute a
-# percentage against) are NOT set in the upstream petclinic-app.yml —
+# percentage against) are NOT set in the upstream petclinic-app.yml -
 # apply manifests/probes-patch.yaml first, which adds them to the
 # "workload" container.

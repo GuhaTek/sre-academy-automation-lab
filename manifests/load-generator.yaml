@@ -1,4 +1,4 @@
-# SRE Academy Lab L7.2 — load generator for the HPA scale-out test.
+# SRE Academy Lab L7.2 - load generator for the HPA scale-out test.
 #
 # The original draft used a single sequential `wget` loop in one busybox
 # pod. That's a common way for this exact lab to quietly fail: one
@@ -6,17 +6,17 @@
 # past a 50% utilization threshold, so trainees wait and nothing scales.
 # This runs several concurrent requesters instead (replicas: 6) so there's
 # real concurrent load. Scale `replicas` up further if the petclinic app
-# still doesn't cross 50% CPU in your environment — check with
+# still doesn't cross 50% CPU in your environment - check with
 # `kubectl top pod -n petclinic` while this is running.
 #
 # spring-petclinic (the monolith Ganesh pointed to) is one app, one
-# Service, named "petclinic" below — not vets-service/customers-service,
+# Service, named "petclinic" below - not vets-service/customers-service,
 # which only exist in the separate microservices variant.
 #
 # CORRECTION: the petclinic Service (manifests/petclinic-app.yml) listens
-# on port 80 (mapped to the pod's targetPort 8080) — port 8080 is NOT
+# on port 80 (mapped to the pod's targetPort 8080) - port 8080 is NOT
 # exposed on the Service itself. An earlier draft hit :8080 directly,
-# which would just fail to connect. /vets.html is confirmed real —
+# which would just fail to connect. /vets.html is confirmed real -
 # VetController.java maps it directly, unchanged across versions checked.
 #
 # Start:   kubectl apply -f load-generator.yaml

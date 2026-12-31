@@ -1,4 +1,4 @@
-name: SRE Academy automation lab — dry run
+name: SRE Academy automation lab - dry run
 
 on:
   workflow_dispatch: {}
@@ -17,7 +17,7 @@ jobs:
 
       - name: Install kind
         # Runner user can't write directly to /usr/local/bin (confirmed on
-        # arc-dev: "curl: (23) Failure writing output to destination") —
+        # arc-dev: "curl: (23) Failure writing output to destination") -
         # download to /tmp, verify, then sudo install. Same pattern as
         # GuhaTek/gt-dev-vault's install-kind-tools.sh.
         run: |

@@ -1,4 +1,4 @@
-# SRE Academy Lab L7.3 — deploys the webhook receiver itself.
+# SRE Academy Lab L7.3 - deploys the webhook receiver itself.
 # Namespace "ops" per the original Lab Tasks prerequisites.
 apiVersion: v1
 kind: Namespace

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ci/test_lab.sh — end-to-end dry-run of the SRE Academy automation lab
+# ci/test_lab.sh - end-to-end dry-run of the SRE Academy automation lab
 # against a real `kind` cluster. Meant to run on a self-hosted ARC
 # runner (needs real internet access for Docker Hub + Helm charts),
 # not on a restricted sandbox.
@@ -124,7 +124,7 @@ echo "--- 4. probes / CPU requests (L7.1) ---"
 # the CPU requests HPA needs. Confirms the patch actually matches the
 # real container name ("workload"), not a guessed one.
 kubectl patch deployment petclinic -n "$NAMESPACE" --patch-file manifests/probes-patch.yaml \
-  || fail "probes-patch.yaml failed to apply — check the container name matches petclinic-app.yml"
+  || fail "probes-patch.yaml failed to apply - check the container name matches petclinic-app.yml"
 CPU_REQUEST=$(kubectl get deployment petclinic -n "$NAMESPACE" \
   -o jsonpath='{.spec.template.spec.containers[?(@.name=="workload")].resources.requests.cpu}')
 grep -q "100m" <<< "$CPU_REQUEST" || fail "CPU request was not actually set on the workload container"
@@ -143,7 +143,7 @@ LOAD_POD=$(kubectl get pods -n "$NAMESPACE" -l app=load-generator -o jsonpath='{
 LOGS=$(kubectl logs "$LOAD_POD" -n "$NAMESPACE" --tail=20)
 echo "$LOGS"
 grep -q "HTTP/.*200" <<< "$LOGS" \
-  || fail "load-generator isn't getting HTTP 200s from the petclinic Service — check port/path (manifests/load-generator.yaml)"
+  || fail "load-generator isn't getting HTTP 200s from the petclinic Service - check port/path (manifests/load-generator.yaml)"
 kubectl delete -f manifests/load-generator.yaml
 pass "load-generator reaches the petclinic Service and gets real 200s"
 
@@ -166,7 +166,7 @@ echo "--- PrometheusRule objects actually present in $NAMESPACE ---"
 kubectl get prometheusrules -n "$NAMESPACE" -o name
 KPS_RULES_YAML=$(kubectl get prometheusrules -n "$NAMESPACE" -o yaml)
 grep -q KubePodNotReady <<< "$KPS_RULES_YAML" \
-  || fail "KubePodNotReady default rule not found — kube-prometheus-stack version mismatch?"
+  || fail "KubePodNotReady default rule not found - kube-prometheus-stack version mismatch?"
 pass "kube-prometheus-stack installed, KubePodNotReady rule present"
 
 docker build -f webhook/Dockerfile -t remediator:ci .
