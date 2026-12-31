@@ -70,7 +70,7 @@ python3 --version
 
 ```
 git clone https://github.com/GuhaTek/sre-academy-automation-lab.git
-cd sre-academy-labs
+cd sre-academy-automation-lab
 ```
 
 ## Step 3: Create the Cluster

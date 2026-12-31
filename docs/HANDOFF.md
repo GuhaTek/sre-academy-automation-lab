@@ -66,7 +66,7 @@ folder (don't rebuild this from assumptions - it's vendored into this repo):
 ## Repo layout (what's been built)
 
 ```
-sre-academy-labs/              # final repo name (see "Repo" section below)
+sre-academy-automation-lab/    # repo name (see "Repo" section below)
 ├── .github/workflows/dry-run.yml   # CI: runs the full lab on ARC self-hosted runners
 ├── ci/test_lab.sh                  # end-to-end dry-run script: creates kind cluster,
 │                                   # deploys everything, asserts real behavior at each step
@@ -154,13 +154,17 @@ job - currently a placeholder (`[self-hosted, linux]`).
 
 ## Repo
 
-- Attempted to create `GuhaTek/sre-academy-automation-lab` directly via the GitHub
+- Attempted to create `GuhaTek/sre-academy-labs` directly via the GitHub
   MCP tool - failed: the Claude GitHub App doesn't have org-admin access to
   create repos in GuhaTek. **You'll need to create the repo yourself** (or
   have an org admin do it), then push these files.
-- Final name decided: **`GuhaTek/sre-academy-automation-lab`** (plural) - there are
-  multiple labs for trainees (this automation track being one), so plural
-  fits better than a name implying a single lab.
+- Originally created as **`GuhaTek/sre-academy-labs`** (plural), on the
+  assumption it might eventually house multiple labs within this
+  automation track. Renamed to **`GuhaTek/sre-academy-automation-lab`**
+  on 2026-12-31 to make the track scope explicit - this repo is
+  specifically the kind-based automation track (L6-L7), not an umbrella
+  for every SRE Academy track (e.g. Dharsan's separate native-Linux
+  observability track stays in its own repo).
 - Should be **private**.
 
 ## Known limitations / still open
