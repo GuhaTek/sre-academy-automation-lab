@@ -20,8 +20,14 @@
 # crash-loops forever on CrashLoopBackOff before it ever gets a chance to
 # start. The fix is a startupProbe: it defers the liveness/readiness
 # checks until the app is actually up, using the same /livez endpoint
-# with a generous 3-minute budget, after which the normal (fast) liveness
+# with a generous 5-minute budget, after which the normal (fast) liveness
 # probe takes back over for genuinely detecting a later hang.
+#
+# CONFIRMED on a second real run (WSL2 on Windows): a 3-minute budget
+# (failureThreshold: 36) was cutting it close enough to actually fail once
+# before succeeding on retry - CPU scheduling overhead varies more on
+# WSL2 than on the native Linux machine this was first validated on.
+# Widened to 5 minutes for a safer margin.
 spec:
   template:
     spec:
@@ -37,7 +43,7 @@ spec:
               path: /livez
               port: 8080
             periodSeconds: 5
-            failureThreshold: 36   # 36 x 5s = 3 minutes to finish starting under the CPU limit above
+            failureThreshold: 60   # 60 x 5s = 5 minutes to finish starting under the CPU limit above
 ---
 # "Break" step - CONFIRMED on a real run that `kill -STOP 1` / `kill -19 1`
 # does NOT work here, and this is not image- or OS-specific: it's a
