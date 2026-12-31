@@ -1,4 +1,4 @@
-# SRE Academy — Automation Lab (L6–L7) Quickstart
+# SRE Academy - Automation Lab (L6-L7) Quickstart
 
 Hands-on runbook to install, wire up, and run the Spring PetClinic + `kind`
 automation lab (scaling, self-healing, HPA, alert-to-remediation).
@@ -21,28 +21,29 @@ automation lab (scaling, self-healing, HPA, alert-to-remediation).
 ## Step 1: Install Prerequisites
 
 ```
-# Ubuntu — works natively
-# Windows — Docker Desktop with the WSL2 backend; run everything below
+# Ubuntu - works natively
+# Windows - Docker Desktop with the WSL2 backend; run everything below
 #           from inside a WSL2 shell, not plain PowerShell
 ```
 
-**Docker** — install Docker Desktop (Windows/macOS) or Docker Engine
+**Docker** - install Docker Desktop (Windows/macOS) or Docker Engine
 (Ubuntu) yourself; this is a GUI installer step, not scriptable here.
 On Windows, make sure WSL2 integration is enabled for your distro in
 Docker Desktop's settings.
 
-**kind** (v0.25.0 — matching the version this lab's CI is pinned to and
+**kind** (v0.25.0 - matching the version this lab's CI is pinned to and
 validated against):
 ```
-[ $(uname -m) = x86_64 ] && curl -Lo ./kind https://github.com/kubernetes-sigs/kind/releases/download/v0.25.0/kind-linux-amd64
-[ $(uname -m) = aarch64 ] && curl -Lo ./kind https://github.com/kubernetes-sigs/kind/releases/download/v0.25.0/kind-linux-arm64
+[ $(uname -m) = x86_64 ] && curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.25.0/kind-linux-amd64
+[ $(uname -m) = aarch64 ] && curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.25.0/kind-linux-arm64
 chmod +x ./kind
 sudo mv ./kind /usr/local/bin/kind
 ```
 
 **kubectl**:
 ```
-curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+K8S_VERSION=$(curl -L -s https://dl.k8s.io/release/stable.txt)
+curl -LO "https://dl.k8s.io/release/${K8S_VERSION}/bin/linux/amd64/kubectl"
 chmod +x ./kubectl
 sudo mv ./kubectl /usr/local/bin/kubectl
 ```
@@ -53,7 +54,7 @@ sudo mv ./kubectl /usr/local/bin/kubectl
 curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
 ```
 
-**Python 3.12+** — Ubuntu/WSL2 usually ships this already; if not,
+**Python 3.12+** - Ubuntu/WSL2 usually ships this already; if not,
 `sudo apt install python3 python3-pip`.
 
 Confirm everything installed correctly:
@@ -68,7 +69,7 @@ python3 --version
 ## Step 2: Get the Lab Files
 
 ```
-git clone https://github.com/GuhaTek/sre-academy-labs.git
+git clone https://github.com/GuhaTek/sre-academy-automation-lab.git
 cd sre-academy-labs
 ```
 
@@ -78,7 +79,7 @@ cd sre-academy-labs
 kind create cluster --name sre-lab
 kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
 
-# kind's nodes use self-signed kubelet certs — metrics-server needs this patch to scrape them:
+# kind's nodes use self-signed kubelet certs - metrics-server needs this patch to scrape them:
 kubectl patch deployment metrics-server -n kube-system --type=json -p='[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
 ```
 
@@ -128,28 +129,28 @@ cd ..
 ```
 (Ubuntu/WSL2 ships only `python3`, not a `python` symlink.)
 
-## Step 7: Probes — Break and Recover
+## Step 7: Probes - Break and Recover
 
 ```
 kubectl patch deployment petclinic -n petclinic --patch-file manifests/probes-patch.yaml
-kubectl get pods -n petclinic -w     # wait for the rollout — the patch adds a startupProbe
+kubectl get pods -n petclinic -w     # wait for the rollout - the patch adds a startupProbe
                                       # that needs up to 3 min under the new CPU limit
 ```
 
 To simulate an unhealthy pod, pick one:
 
 ```
-# Option A — simplest, shows ReplicaSet self-healing:
+# Option A - simplest, shows ReplicaSet self-healing:
 kubectl delete pod -n petclinic <pod>
 kubectl get pods -n petclinic -w
 
-# Option B — breaks the real Postgres dependency instead of the process,
+# Option B - breaks the real Postgres dependency instead of the process,
 # so readiness fails (and stays failed) without the pod ever restarting:
 kubectl scale deployment demo-db -n petclinic --replicas=0
 kubectl describe pod -n petclinic <pod>      # watch readiness fail
 kubectl scale deployment demo-db -n petclinic --replicas=1   # recover
 ```
-(`kubectl exec ... kill -STOP 1` does **not** work here — the Linux kernel
+(`kubectl exec ... kill -STOP 1` does **not** work here - the Linux kernel
 silently drops any signal a container's PID 1 hasn't installed a handler
 for, except SIGKILL, and SIGSTOP can never be handled by any process. This
 is universal, not image- or OS-specific.)
@@ -177,7 +178,7 @@ kubectl apply -f manifests/alertmanager-remediation-route.yaml
 ## Step 10: Trigger and Verify End-to-End
 
 `restart_unhealthy_pods.py` only ever acts on a crash-looping or
-sustained-NotReady-while-Running pod — not a pod stuck `Pending` on a
+sustained-NotReady-while-Running pod - not a pod stuck `Pending` on a
 scheduling constraint, since restarting it wouldn't fix that. Create a
 real crash-looping pod so there's something to actually remediate:
 

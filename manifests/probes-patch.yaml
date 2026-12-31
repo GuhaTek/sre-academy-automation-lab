@@ -1,4 +1,4 @@
-# SRE Academy Lab L7.1 — probes: break and recover
+# SRE Academy Lab L7.1 - probes: break and recover
 #
 # CORRECTION: the upstream spring-petclinic k8s manifest
 # (manifests/petclinic-app.yml, vendored from the repo's own k8s/) ALREADY
@@ -6,7 +6,7 @@
 # via management.endpoint.health.probes.add-additional-paths=true). An
 # earlier draft of this file duplicated that with different paths
 # (/actuator/health/liveness etc.) AND the wrong container name
-# ("petclinic" instead of the real "workload") — a strategic-merge patch
+# ("petclinic" instead of the real "workload") - a strategic-merge patch
 # matches containers by name, so applying that version would have added
 # a second, broken container instead of patching the real one. This file
 # now only adds what's genuinely missing: CPU requests, which HPA (L7.2)
@@ -39,13 +39,13 @@ spec:
             periodSeconds: 5
             failureThreshold: 36   # 36 x 5s = 3 minutes to finish starting under the CPU limit above
 ---
-# "Break" step — CONFIRMED on a real run that `kill -STOP 1` / `kill -19 1`
+# "Break" step - CONFIRMED on a real run that `kill -STOP 1` / `kill -19 1`
 # does NOT work here, and this is not image- or OS-specific: it's a
 # universal Linux kernel behavior. A process that is PID 1 of a container
 # (i.e. the "init" of its PID namespace) has any signal it hasn't
 # explicitly installed a handler for silently dropped, with SIGKILL as the
 # only exception. SIGSTOP can never be handled by any process (the kernel
-# enforces that), so it's always discarded for a container's PID 1 — this
+# enforces that), so it's always discarded for a container's PID 1 - this
 # was verified directly against a plain `busybox sleep` run as PID 1, not
 # just against this JVM, ruling out a JVM- or Paketo-image-specific cause.
 # This applies to any single-process container (no tini/dumb-init wrapper
@@ -53,15 +53,15 @@ spec:
 #
 # Use one of these instead to actually demonstrate self-healing:
 #
-#   Option A — simplest, shows ReplicaSet self-healing:
+#   Option A - simplest, shows ReplicaSet self-healing:
 #     kubectl delete pod -n petclinic <pod>
 #     kubectl get pods -n petclinic -w
 #
-#   Option B — closer to a real probe-driven failure: break the real
+#   Option B - closer to a real probe-driven failure: break the real
 #   Postgres dependency instead of the process. Spring Boot's liveness
 #   group deliberately excludes DB connectivity by design, so this fails
 #   readiness only (pod stays Running, marked NotReady, pulled out of the
-#   Service) without the liveness probe ever restarting it — a clean,
+#   Service) without the liveness probe ever restarting it - a clean,
 #   sustained "unhealthy but not self-recovering" state:
 #     kubectl scale deployment demo-db -n petclinic --replicas=0
 #     kubectl describe pod -n petclinic <pod>      # watch readiness fail

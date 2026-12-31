@@ -1,13 +1,13 @@
-# SRE Academy Lab L7.3 — routes KubePodNotReady to the remediator webhook.
+# SRE Academy Lab L7.3 - routes KubePodNotReady to the remediator webhook.
 #
 # KubePodNotReady is a DEFAULT alert shipped by kube-prometheus-stack
-# (via the kubernetes-mixin) — it does not need to be created. It ships
+# (via the kubernetes-mixin) - it does not need to be created. It ships
 # with `for: 15m`, which is too long for a 20-minute lab slot: override
 # it to 1m for the exercise (second resource below), otherwise trainees
 # will spend most of the lab waiting for the alert to fire.
 #
 # This targets THIS TRACK's own self-installed kube-prometheus-stack
-# (helm install kps ...; see SETUP.md step 3) — not Dharsan's
+# (helm install kps ...; see SETUP.md step 3) - not Dharsan's
 # docker-compose stack, which has no visibility into Kubernetes pod
 # state. Fully self-contained, no dependency on his setup.
 apiVersion: monitoring.coreos.com/v1alpha1
@@ -28,19 +28,19 @@ spec:
 ---
 # Shortens the default KubePodNotReady "for: 15m" to "for: 1m" so the
 # lab fits in its 20-minute slot. This OVERRIDES the stock rule for lab
-# purposes only — do not ship this change anywhere outside the training
+# purposes only - do not ship this change anywhere outside the training
 # cluster, a 1-minute threshold is too noisy for real use.
 #
 # CONFIRMED BUG (now fixed below) from a real run: the stock expr only
 # matches pod PHASE (Pending|Unknown|Failed). A CrashLoopBackOff pod, or
 # any pod whose READINESS probe is failing, stays phase=Running the whole
-# time — Kubernetes never changes phase just because a container isn't
+# time - Kubernetes never changes phase just because a container isn't
 # ready. restart_unhealthy_pods.py, on the other hand, only ever acts on
 # crash-looping or sustained-NotReady-while-Running pods (restarting a
 # Pending pod can't fix a scheduling/capacity problem, so it correctly
 # ignores those). With the original expr, these two conditions never
 # overlapped: whatever triggered the alert was never something the
-# script would act on, and vice versa — so no scenario could ever show
+# script would act on, and vice versa - so no scenario could ever show
 # an actual remediation end-to-end. Fixed by ORing in a check against the
 # pod's actual Ready condition, so Running-but-unready pods also count.
 apiVersion: monitoring.coreos.com/v1

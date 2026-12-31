@@ -1,35 +1,35 @@
-# SRE Academy Automation Lab — Context Handoff
+# SRE Academy Automation Lab - Context Handoff
 
 This document summarizes a chat session's worth of work so it can be handed to
 a different Claude session (e.g. Claude Code in VS Code) as context. Everything
-below reflects the current, confirmed state — not the many earlier wrong
+below reflects the current, confirmed state - not the many earlier wrong
 assumptions along the way (kept here only where it matters for why something
 is built the way it is).
 
 ## Who's involved
 
-- **Sushil ("offset")** — SRE at GuhaTek Consulting Services, building this
+- **Sushil ("offset")** - SRE at GuhaTek Consulting Services, building this
   automation track.
-- **Anuprabha M V** — teammate, co-building the automation track.
-- **Ganesh Padmanaban** — manager, assigned the SRE Academy training work.
-- **Dharsan V** — building the parallel **observability** track (separate
+- **Anuprabha M V** - teammate, co-building the automation track.
+- **Ganesh Padmanaban** - manager, assigned the SRE Academy training work.
+- **Dharsan V** - building the parallel **observability** track (separate
   from this one).
 
 ## What this is
 
 GuhaTek's "SRE Academy" training has (at least) two tracks:
-- **Observability** (Dharsan's) — currently a native-Linux setup (no Docker,
+- **Observability** (Dharsan's) - currently a native-Linux setup (no Docker,
   no Kubernetes) running Spring PetClinic with Prometheus/Grafana/Jaeger/
   OpenSearch installed directly on the host (branch
   `sre-otel-production-linux` of `dharsanv-guhateh/sre-otel-observability-lab`).
-- **Automation** (Sushil & Anuprabha's — this repo) — L6–L7: scaling scripts,
+- **Automation** (Sushil & Anuprabha's - this repo) - L6-L7: scaling scripts,
   pod/container restart, cleanup, and self-healing capabilities.
 
 ## Key decision: the two tracks are separate environments
 
 Ganesh's original ask said self-healing should use "Kubernetes healthchecks."
 Over several rounds of back-and-forth (the environment assumption kept
-shifting — minikube, then docker-compose, then native-Linux-no-k8s for
+shifting - minikube, then docker-compose, then native-Linux-no-k8s for
 Dharsan's side), Ganesh was asked directly to clarify, and confirmed:
 
 > "purely native kube" = an **actual Kubernetes cluster** (he suggested `kind`
@@ -41,16 +41,16 @@ is deliberate and confirmed, not an open question.
 
 ## Sample app
 
-Spring PetClinic — specifically the **monolith**
+Spring PetClinic - specifically the **monolith**
 (`github.com/spring-projects/spring-petclinic`), not the separate
 `spring-petclinic-microservices` repo. Ganesh linked this repo directly.
 
 Important facts discovered by actually reading the upstream repo's `k8s/`
-folder (don't rebuild this from assumptions — it's vendored into this repo):
-- `k8s/petclinic.yml` + `k8s/db.yml` are ready-to-apply manifests — **no
+folder (don't rebuild this from assumptions - it's vendored into this repo):
+- `k8s/petclinic.yml` + `k8s/db.yml` are ready-to-apply manifests - **no
   image build needed**, they use a public pre-built image `dsyer/petclinic`
-  (Docker Hub, untagged = `latest` — a third-party dependency, not ours).
-- The app's container is named **`workload`**, not `petclinic` — matters for
+  (Docker Hub, untagged = `latest` - a third-party dependency, not ours).
+- The app's container is named **`workload`**, not `petclinic` - matters for
   any strategic-merge patch targeting it by name.
 - Liveness/readiness probes already ship in the upstream manifest, at
   `/livez` and `/readyz` (enabled via
@@ -58,7 +58,7 @@ folder (don't rebuild this from assumptions — it's vendored into this repo):
   `/actuator/health/liveness` style paths.
 - The app needs **Postgres** (a Secret + sidecar Deployment,
   `servicebinding.io/postgresql` binding) to pass readiness.
-- The app's Service listens on **port 80** (→ targetPort 8080 on the pod) —
+- The app's Service listens on **port 80** (→ targetPort 8080 on the pod) -
   port 8080 itself is not exposed on the Service.
 - `/vets.html` is a confirmed-real endpoint (`VetController.java`,
   `@GetMapping("/vets.html")`), good for load-testing.
@@ -96,7 +96,7 @@ changes, and log every action to a local `.log` file.
 ## Real bugs found and fixed while building this
 
 These were caught by actually reading upstream sources and reasoning through
-runtime behavior — not by running the real cluster (this build environment
+runtime behavior - not by running the real cluster (this build environment
 couldn't reach Docker Hub to actually spin up `kind`, see "Known
 limitations" below).
 
@@ -104,7 +104,7 @@ limitations" below).
    scripts' `load_client()`/`load_clients()` originally only called
    `config.load_kube_config()` (needs `~/.kube/config`). But the remediator
    webhook runs `restart_unhealthy_pods.py` *from inside its own Pod* via
-   `subprocess` — there's no kubeconfig file there, only a service-account
+   `subprocess` - there's no kubeconfig file there, only a service-account
    token. **The self-healing path (the whole point of L7.3) would have
    failed every time it actually tried to act.** First fix: try
    `config.load_incluster_config()` first, fall back to `load_kube_config()`.
@@ -112,19 +112,19 @@ limitations" below).
    `ci/test_lab.sh` against a live `arc-dev` run (not predicted up front):
    a self-hosted ARC runner job is *itself* a Kubernetes Pod on the host
    cluster, so it always has its own incidental service-account token
-   mounted too — unrelated to the throwaway `kind` cluster the job just
+   mounted too - unrelated to the throwaway `kind` cluster the job just
    created. Preferring in-cluster config meant the scripts, when run
    directly in CI, silently bound to the **ARC host cluster's** API server
    instead of the test's `kind` cluster, and failed with a confusing RBAC
    `Forbidden` reading a deployment that simply didn't exist there. Final
-   fix: flip the order — `load_kube_config()` first (correct for a laptop
+   fix: flip the order - `load_kube_config()` first (correct for a laptop
    trainee AND for direct CI invocation), falling back to
    `load_incluster_config()` only when no kubeconfig exists at all, which
    is the real signal for "running inside the remediator Pod."
 2. **Wrong container name in `probes-patch.yaml`**: originally targeted
    container name `petclinic`; the real upstream container is named
    `workload`. A Kubernetes strategic-merge patch matches containers by
-   name — applying the wrong name would have **added a second, broken
+   name - applying the wrong name would have **added a second, broken
    container** instead of patching the real one. Fixed, and simplified the
    file to only add CPU requests (since probes already ship upstream).
 3. **Wrong port in `load-generator.yaml`**: hit the petclinic Service on
@@ -134,31 +134,31 @@ limitations" below).
 
 ## CI setup (the point of pushing this to GitHub)
 
-This sandbox's network only allows GitHub + package registries — it could
+This sandbox's network only allows GitHub + package registries - it could
 **not** pull `kindest/node` from Docker Hub to actually run `kind`, and
 building `kubectl` from source hit the same wall (Go module proxy + dozens
 of `k8s.io`/`sigs.k8s.io`/`golang.org` vanity-import redirects are all
 blocked). So **none of this has been tested against a real live cluster
-yet** — only YAML-validated and `py_compile`-checked.
+yet** - only YAML-validated and `py_compile`-checked.
 
 Plan: push to GitHub, run `.github/workflows/dry-run.yml` on GuhaTek's
 existing self-hosted ARC runners (which should have normal internet
-access), and let `ci/test_lab.sh` actually prove this works end-to-end —
+access), and let `ci/test_lab.sh` actually prove this works end-to-end -
 real `kind` cluster, real Postgres + PetClinic, real script runs with
 assertions, real Helm install of kube-prometheus-stack, real remediator pod
 exec'd into to confirm the in-cluster-credentials fix actually works.
 
 **`.github/workflows/dry-run.yml` needs its `runs-on:` label edited** to
 match the actual ARC runner labels in the GuhaTek org before it'll pick up a
-job — currently a placeholder (`[self-hosted, linux]`).
+job - currently a placeholder (`[self-hosted, linux]`).
 
 ## Repo
 
-- Attempted to create `GuhaTek/sre-academy-labs` directly via the GitHub
-  MCP tool — failed: the Claude GitHub App doesn't have org-admin access to
+- Attempted to create `GuhaTek/sre-academy-automation-lab` directly via the GitHub
+  MCP tool - failed: the Claude GitHub App doesn't have org-admin access to
   create repos in GuhaTek. **You'll need to create the repo yourself** (or
   have an org admin do it), then push these files.
-- Final name decided: **`GuhaTek/sre-academy-labs`** (plural) — there are
+- Final name decided: **`GuhaTek/sre-academy-automation-lab`** (plural) - there are
   multiple labs for trainees (this automation track being one), so plural
   fits better than a name implying a single lab.
 - Should be **private**.
@@ -170,21 +170,21 @@ job — currently a placeholder (`[self-hosted, linux]`).
   a real trainee on Windows 11 + WSL2 (Docker Desktop), all the way
   through to a confirmed real remediation action
   (`result=APPLIED`). See `docs/SETUP.md`'s "Known limitations" for the
-  full list of real bugs found and fixed across both runs — several were
+  full list of real bugs found and fixed across both runs - several were
   only ever going to surface on a real machine (PID 1's SIGSTOP being
   silently dropped by the kernel, JVM startup throttled to death by the
   CPU limit, the alert/remediation-script criteria never overlapping).
 - PID 1 inside `dsyer/petclinic` is confirmed to be the JVM itself
   (`java org.springframework.boot.loader.launch.JarLauncher`), not a
-  shell wrapper — verified via `ps aux` on the WSL2 run. This is now
+  shell wrapper - verified via `ps aux` on the WSL2 run. This is now
   moot for the "break it" demo anyway, since `kill -STOP 1` doesn't work
   on any container's PID 1 regardless (see `docs/SETUP.md`); step 5 uses
   `kubectl delete pod` or scaling down the DB dependency instead.
 - `dsyer/petclinic` is a third-party Docker Hub image, untagged (`latest`)
-  — pin a digest if you want the training session to be reproducible
+  - pin a digest if you want the training session to be reproducible
   regardless of what's on Docker Hub that day.
 - Ganesh's decision on whether he's providing his own webhook receiver vs.
-  using the one built here (`webhook/remediator.py`) — not yet confirmed
+  using the one built here (`webhook/remediator.py`) - not yet confirmed
   either way; this repo's webhook is built, deployed, and confirmed
   working end-to-end regardless.
 
@@ -193,6 +193,6 @@ job — currently a placeholder (`[self-hosted, linux]`).
 - Never commit, push, or make infrastructure changes without explicit
   review first.
 - Validate assumptions against actual evidence (repo files, cluster state)
-  before proceeding — don't state conclusions that aren't grounded in
+  before proceeding - don't state conclusions that aren't grounded in
   something actually observed.
-- Prefer safe, minimal, well-scoped changes — one thing at a time.
+- Prefer safe, minimal, well-scoped changes - one thing at a time.
